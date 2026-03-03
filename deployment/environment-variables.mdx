@@ -98,6 +98,26 @@ shrtnr requires several environment variables to connect to external services an
 
 ## Optional Variables
 
+<ParamField path="NEXT_PUBLIC_APP_URL" type="string" default="http://localhost:3000">
+  The base URL of your application (used to construct short links)
+  
+  **Used in:** `app/lib/links.ts:63` - Generates the full short URL when creating links
+  
+  **Local development:**
+  ```bash
+  NEXT_PUBLIC_APP_URL="http://localhost:3000"
+  ```
+  
+  **Production:**
+  ```bash
+  NEXT_PUBLIC_APP_URL="https://shrtnr.yourdomain.com"
+  ```
+  
+  <Info>
+    This variable is prefixed with `NEXT_PUBLIC_` so it's available in the browser. The short URLs displayed to users will use this base URL.
+  </Info>
+</ParamField>
+
 <ParamField path="NEXTAUTH_URL" type="string" default="http://localhost:3000">
   The canonical URL of your site (used for callbacks)
   
@@ -148,6 +168,9 @@ UPSTASH_REDIS_REST_TOKEN="AXrfASQgZjQzNWYtZTU2Ny00YjhkLWJhMTUtZDg5ZTc2ODQ1ZWNh"
 # Authentication - NextAuth v5
 AUTH_SECRET="dev-secret-xvT9k2mP7nQ8rS4wZ1aB3cD5eF6gH7iJ"
 NEXTAUTH_URL="http://localhost:3000"
+
+# Application URL (for generating short links)
+NEXT_PUBLIC_APP_URL="http://localhost:3000"
 ```
 
 ```bash .env.production (Production)
@@ -161,6 +184,9 @@ UPSTASH_REDIS_REST_TOKEN="AXyuBSTghZmQ0OWYtZjY3OC01YzlkLWNiMjYtZTk4Zjg3OTU2ZmRi"
 # Authentication - NextAuth v5 (Unique secret!)
 AUTH_SECRET="prod-secret-aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV1="
 NEXTAUTH_URL="https://shrtnr.yourdomain.com"
+
+# Application URL (for generating short links)
+NEXT_PUBLIC_APP_URL="https://shrtnr.yourdomain.com"
 ```
 
 ```bash .env.test (Testing)
@@ -173,6 +199,9 @@ UPSTASH_REDIS_REST_TOKEN="AXzwCTUhiZnQ1MGYtZzY4OS02ZDBlLWRjMzctZjk5Zjg4MDU3ZmVj"
 
 # Authentication
 AUTH_SECRET="test-secret-1A2B3C4D5E6F7G8H9I0J1K2L3M4N5O6P"
+
+# Application URL
+NEXT_PUBLIC_APP_URL="http://localhost:3001"
 NEXTAUTH_URL="http://localhost:3000"
 ```
 </CodeGroup>
