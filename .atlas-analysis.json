@@ -1,0 +1,89 @@
+{
+  "projectType": "saas",
+  "projectName": "shrtnr",
+  "projectDescription": "A modern link shortener that lets you create, track, and manage custom short links with analytics.",
+  "theme": "palm",
+  "primaryColor": "#3b82f6",
+  "lightColor": "#60a5fa",
+  "darkColor": "#2563eb",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": ["introduction", "quickstart"]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/url-shortening",
+              "features/custom-slugs",
+              "features/link-expiration",
+              "features/analytics",
+              "features/dashboard"
+            ]
+          },
+          {
+            "group": "User Guide",
+            "pages": [
+              "guides/authentication",
+              "guides/creating-links",
+              "guides/managing-links"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/setup",
+              "deployment/environment-variables",
+              "deployment/database"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": ["api/overview", "api/authentication"]
+          },
+          {
+            "group": "Endpoints",
+            "pages": [
+              "api/endpoints/shorten",
+              "api/endpoints/links",
+              "api/endpoints/redirect"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "URL shortening with automatic code generation",
+    "Custom slugs for branded short links",
+    "Link expiration (up to 30 days)",
+    "Click tracking and analytics",
+    "User authentication and dashboard",
+    "Redis caching for fast redirects",
+    "PostgreSQL database with Neon",
+    "Responsive UI with Tailwind CSS"
+  ],
+  "publicApiSurface": [
+    "POST /api/shorten - Create a short link",
+    "GET /api/links - List user's links",
+    "PATCH /api/links/[id] - Update a link",
+    "DELETE /api/links/[id] - Delete a link",
+    "POST /api/auth/register - Register a new user",
+    "GET /[shortCode] - Redirect to original URL",
+    "createShortLink(url, options) - Core link creation function",
+    "getOriginalUrl(shortCode) - Retrieve original URL",
+    "recordClick(shortCode, request) - Track click analytics",
+    "listLinksByUser(userId) - Get user's links",
+    "updateLink(id, userId, updates) - Update link properties",
+    "deleteLink(id, userId) - Remove a link"
+  ]
+}
