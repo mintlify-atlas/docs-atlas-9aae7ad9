@@ -1,0 +1,402 @@
+---
+title: 'Environment Variables'
+description: 'Complete reference for all environment variables required to run shrtnr'
+---
+
+## Overview
+
+shrtnr requires several environment variables to connect to external services and configure authentication. This guide covers all required and optional variables.
+
+<Note>
+  Create a `.env.local` file in your project root for local development. Never commit this file to version control.
+</Note>
+
+## Required Variables
+
+### Database
+
+<ParamField path="POSTGRES_URL" type="string" required>
+  Neon PostgreSQL connection string
+  
+  **Format:** `postgresql://[user]:[password]@[host]/[database]?sslmode=require`
+  
+  **Example:**
+  ```bash
+  POSTGRES_URL="postgresql://user:pass@ep-example-123.us-east-2.aws.neon.tech/neondb?sslmode=require"
+  ```
+  
+  <Warning>
+    Always include `?sslmode=require` for secure connections to Neon
+  </Warning>
+  
+  **Where to get it:**
+  1. Go to [Neon Console](https://console.neon.tech)
+  2. Select your project
+  3. Navigate to Dashboard → Connection Details
+  4. Copy the connection string (use pooled connection for serverless)
+</ParamField>
+
+### Redis Cache
+
+<ParamField path="UPSTASH_REDIS_REST_URL" type="string" required>
+  Upstash Redis REST API endpoint
+  
+  **Format:** `https://[your-db].[region].upstash.io`
+  
+  **Example:**
+  ```bash
+  UPSTASH_REDIS_REST_URL="https://caring-falcon-12345.upstash.io"
+  ```
+  
+  **Where to get it:**
+  1. Go to [Upstash Console](https://console.upstash.com)
+  2. Select your Redis database
+  3. Copy the "REST URL" from the REST API section
+</ParamField>
+
+<ParamField path="UPSTASH_REDIS_REST_TOKEN" type="string" required>
+  Upstash Redis REST API authentication token
+  
+  **Example:**
+  ```bash
+  UPSTASH_REDIS_REST_TOKEN="AXrfASQgZjQzNWYtZTU2Ny00YjhkLWJhMTUtZDg5ZTc2ODQ1ZWNh"
+  ```
+  
+  **Where to get it:**
+  1. Same location as REST URL in Upstash Console
+  2. Copy the "REST Token" (starts with `AX...`)
+  
+  <Warning>
+    Keep this token secret - it grants full access to your Redis database
+  </Warning>
+</ParamField>
+
+### Authentication
+
+<ParamField path="AUTH_SECRET" type="string" required>
+  Secret key used by NextAuth.js for JWT signing and encryption
+  
+  **Requirements:**
+  - Minimum 32 characters
+  - Cryptographically random
+  - Must be different between environments
+  
+  **Generate with:**
+  ```bash
+  openssl rand -base64 32
+  ```
+  
+  **Example:**
+  ```bash
+  AUTH_SECRET="xvT9k2mP7nQ8rS4wZ1aB3cD5eF6gH7iJ8kL9mN0oP1qR2sT3uV4="
+  ```
+  
+  <Warning>
+    Never reuse the same `AUTH_SECRET` across different environments. Generate a new one for development, staging, and production.
+  </Warning>
+</ParamField>
+
+## Optional Variables
+
+<ParamField path="NEXTAUTH_URL" type="string" default="http://localhost:3000">
+  The canonical URL of your site (used for callbacks)
+  
+  **Local development:**
+  ```bash
+  NEXTAUTH_URL="http://localhost:3000"
+  ```
+  
+  **Production:**
+  ```bash
+  NEXTAUTH_URL="https://shrtnr.yourdomain.com"
+  ```
+  
+  <Note>
+    Most platforms (Vercel, Netlify) auto-detect this. Only set manually if you experience redirect issues.
+  </Note>
+</ParamField>
+
+<ParamField path="NODE_ENV" type="string" default="development">
+  Node.js environment mode
+  
+  **Values:**
+  - `development` - Local development with hot reload
+  - `production` - Optimized production build
+  - `test` - Testing environment
+  
+  **Example:**
+  ```bash
+  NODE_ENV="production"
+  ```
+  
+  <Note>
+    Next.js automatically sets this during `npm run dev` (development) and `npm run build` (production)
+  </Note>
+</ParamField>
+
+## Environment File Examples
+
+<CodeGroup>
+```bash .env.local (Development)
+# Database - Neon PostgreSQL
+POSTGRES_URL="postgresql://user:password@ep-dev-123.us-east-2.aws.neon.tech/neondb?sslmode=require"
+
+# Redis - Upstash
+UPSTASH_REDIS_REST_URL="https://dev-redis-12345.upstash.io"
+UPSTASH_REDIS_REST_TOKEN="AXrfASQgZjQzNWYtZTU2Ny00YjhkLWJhMTUtZDg5ZTc2ODQ1ZWNh"
+
+# Authentication - NextAuth v5
+AUTH_SECRET="dev-secret-xvT9k2mP7nQ8rS4wZ1aB3cD5eF6gH7iJ"
+NEXTAUTH_URL="http://localhost:3000"
+```
+
+```bash .env.production (Production)
+# Database - Neon PostgreSQL (Production branch)
+POSTGRES_URL="postgresql://user:password@ep-prod-456.us-east-2.aws.neon.tech/neondb?sslmode=require"
+
+# Redis - Upstash (Production database)
+UPSTASH_REDIS_REST_URL="https://prod-redis-67890.upstash.io"
+UPSTASH_REDIS_REST_TOKEN="AXyuBSTghZmQ0OWYtZjY3OC01YzlkLWNiMjYtZTk4Zjg3OTU2ZmRi"
+
+# Authentication - NextAuth v5 (Unique secret!)
+AUTH_SECRET="prod-secret-aB1cD2eF3gH4iJ5kL6mN7oP8qR9sT0uV1="
+NEXTAUTH_URL="https://shrtnr.yourdomain.com"
+```
+
+```bash .env.test (Testing)
+# Database - Separate test database
+POSTGRES_URL="postgresql://user:password@ep-test-789.us-east-2.aws.neon.tech/test_db?sslmode=require"
+
+# Redis - Separate test instance
+UPSTASH_REDIS_REST_URL="https://test-redis-11111.upstash.io"
+UPSTASH_REDIS_REST_TOKEN="AXzwCTUhiZnQ1MGYtZzY4OS02ZDBlLWRjMzctZjk5Zjg4MDU3ZmVj"
+
+# Authentication
+AUTH_SECRET="test-secret-1A2B3C4D5E6F7G8H9I0J1K2L3M4N5O6P"
+NEXTAUTH_URL="http://localhost:3000"
+```
+</CodeGroup>
+
+## Platform-Specific Setup
+
+<Tabs>
+  <Tab title="Vercel">
+    Add environment variables in the Vercel dashboard:
+    
+    <Steps>
+      <Step title="Navigate to Settings">
+        Go to your project → Settings → Environment Variables
+      </Step>
+      
+      <Step title="Add Variables">
+        Add each variable with appropriate scope:
+        - **Production** - Only production deployments
+        - **Preview** - Pull request previews
+        - **Development** - Local development with `vercel dev`
+      </Step>
+      
+      <Step title="Redeploy">
+        Trigger a new deployment for changes to take effect
+      </Step>
+    </Steps>
+    
+    <Note>
+      Vercel automatically sets `NEXTAUTH_URL` based on your deployment URL
+    </Note>
+  </Tab>
+  
+  <Tab title="Railway">
+    ```bash
+    # Install Railway CLI
+    npm i -g @railway/cli
+    
+    # Login
+    railway login
+    
+    # Set variables
+    railway variables set POSTGRES_URL="postgresql://..."
+    railway variables set UPSTASH_REDIS_REST_URL="https://..."
+    railway variables set UPSTASH_REDIS_REST_TOKEN="AX..."
+    railway variables set AUTH_SECRET="$(openssl rand -base64 32)"
+    ```
+    
+    Or use the Railway dashboard:
+    1. Select your project
+    2. Go to Variables tab
+    3. Add each environment variable
+  </Tab>
+  
+  <Tab title="Docker">
+    **Using .env file:**
+    ```bash
+    docker run -p 3000:3000 --env-file .env.production shrtnr
+    ```
+    
+    **Using -e flags:**
+    ```bash
+    docker run -p 3000:3000 \
+      -e POSTGRES_URL="postgresql://..." \
+      -e UPSTASH_REDIS_REST_URL="https://..." \
+      -e UPSTASH_REDIS_REST_TOKEN="AX..." \
+      -e AUTH_SECRET="$(openssl rand -base64 32)" \
+      shrtnr
+    ```
+    
+    **Docker Compose:**
+    ```yaml docker-compose.yml
+    version: '3.8'
+    services:
+      app:
+        build: .
+        ports:
+          - "3000:3000"
+        env_file:
+          - .env.production
+    ```
+  </Tab>
+</Tabs>
+
+## Security Best Practices
+
+<CardGroup cols={2}>
+  <Card title="Never Commit Secrets" icon="shield-halved">
+    Add `.env*` to `.gitignore` to prevent accidentally committing secrets
+    
+    ```bash .gitignore
+    .env
+    .env.local
+    .env.*.local
+    .env.production
+    ```
+  </Card>
+  
+  <Card title="Use Strong Secrets" icon="key">
+    Generate cryptographically secure random strings:
+    
+    ```bash
+    # 32 bytes, base64 encoded
+    openssl rand -base64 32
+    
+    # 64 bytes for extra security
+    openssl rand -base64 64
+    ```
+  </Card>
+  
+  <Card title="Rotate Regularly" icon="rotate">
+    Change secrets periodically, especially:
+    - After team member departures
+    - If secrets may have been exposed
+    - Every 90 days for compliance
+  </Card>
+  
+  <Card title="Separate Environments" icon="layer-group">
+    Use different credentials for:
+    - Development
+    - Staging
+    - Production
+    
+    This limits blast radius if secrets are compromised.
+  </Card>
+</CardGroup>
+
+## Validation
+
+The application validates environment variables at startup. Missing required variables will cause errors:
+
+```typescript app/lib/db.ts
+import { neon } from '@neondatabase/serverless';
+import { Redis } from '@upstash/redis';
+
+// This will throw if POSTGRES_URL is not set
+const sql = neon(process.env.POSTGRES_URL!, { fullResults: true });
+
+// This will throw if Redis vars are missing
+export const redis = new Redis({
+  url: process.env.UPSTASH_REDIS_REST_URL!,
+  token: process.env.UPSTASH_REDIS_REST_TOKEN!,
+});
+```
+
+<Warning>
+  The `!` operator in TypeScript asserts the variable exists. If it doesn't, you'll get a runtime error.
+</Warning>
+
+## Testing Configuration
+
+Verify your environment variables are loaded:
+
+```bash
+# Test database connection
+npm run test:db
+
+# Start development server
+npm run dev
+```
+
+If you see connection errors, double-check:
+1. Variable names are spelled correctly
+2. Values have no extra quotes or spaces
+3. `.env.local` is in the project root
+4. You've restarted the dev server after changes
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Variables not loading">
+    **Symptoms:** App can't connect to database/Redis
+    
+    **Solutions:**
+    1. Verify `.env.local` is in project root (same level as `package.json`)
+    2. Restart the dev server - env vars are loaded at startup
+    3. Check for typos in variable names
+    4. Ensure no quotes around values in `.env` files
+    
+    ```bash
+    # ✅ Correct
+    POSTGRES_URL=postgresql://...
+    
+    # ❌ Wrong - extra quotes
+    POSTGRES_URL="postgresql://..."
+    ```
+  </Accordion>
+  
+  <Accordion title="NextAuth callback errors">
+    **Symptoms:** Redirect loops, callback URL mismatch
+    
+    **Solutions:**
+    1. Set `NEXTAUTH_URL` to match your domain exactly
+    2. Include protocol: `https://` not just `shrtnr.com`
+    3. Verify `trustHost: true` in `auth.ts` for production
+    4. Check that `AUTH_SECRET` is set and at least 32 characters
+  </Accordion>
+  
+  <Accordion title="Database SSL errors">
+    **Symptoms:** `SSL SYSCALL error` or `connection refused`
+    
+    **Solutions:**
+    1. Add `?sslmode=require` to `POSTGRES_URL`
+    2. Use the pooled connection string from Neon for serverless
+    3. Verify your Neon project is not suspended (free tier limits)
+  </Accordion>
+  
+  <Accordion title="Redis authentication failed">
+    **Symptoms:** `401 Unauthorized` from Upstash
+    
+    **Solutions:**
+    1. Verify `UPSTASH_REDIS_REST_TOKEN` is the REST token (not the Redis password)
+    2. Check that URL and token are from the same database
+    3. Ensure no trailing spaces in `.env` file
+    4. Regenerate token in Upstash dashboard if needed
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Database Setup" icon="database" href="/deployment/database">
+    Initialize the PostgreSQL schema and run migrations
+  </Card>
+  <Card title="Deployment Guide" icon="rocket" href="/deployment/setup">
+    Deploy your application to production
+  </Card>
+</CardGroup>

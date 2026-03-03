@@ -1,0 +1,164 @@
+---
+title: 'Redirect Handler'
+description: 'Resolve short codes and redirect to destination URLs'
+---
+
+## GET /[shortCode]
+
+Resolve a short code and redirect to the original URL. This is the core redirect functionality that makes short links work.
+
+### Path Parameters
+
+<ParamField path="shortCode" type="string" required>
+  The short code to resolve. Can be auto-generated (8 characters) or custom (1-20 characters).
+  
+  <Expandable title="Validation">
+    - Maximum length: 20 characters
+    - Reserved codes are blocked: `api`, `shorten`, `login`, `register`, `dashboard`, `_next`, `favicon.ico`
+    - Codes are case-sensitive
+  </Expandable>
+</ParamField>
+
+### Headers
+
+The endpoint reads these headers for analytics tracking:
+
+<ParamField header="X-Forwarded-For" type="string">
+  Client IP address for click tracking. First IP in comma-separated list is used.
+</ParamField>
+
+<ParamField header="X-Real-IP" type="string">
+  Alternative client IP header (fallback if X-Forwarded-For is not present).
+</ParamField>
+
+<ParamField header="User-Agent" type="string">
+  Browser/client information for analytics.
+</ParamField>
+
+<ParamField header="Referer" type="string">
+  The referring page URL (also accepts `Referrer` spelling).
+</ParamField>
+
+### Response
+
+On success, returns an HTTP 307 redirect to the original URL.
+
+<ResponseField name="Location" type="header">
+  The destination URL to redirect to.
+</ResponseField>
+
+<ResponseField name="Status" type="number">
+  HTTP 307 (Temporary Redirect) - preserves request method and body.
+</ResponseField>
+
+### Behavior
+
+<Expandable title="Lookup Process">
+  1. **Reserved Check**: Returns 404 if short code is in reserved list
+  2. **Redis Cache**: Checks Redis cache first (fastest)
+  3. **Database Lookup**: If cache miss, queries database:
+     - Matches `short_code`
+     - Checks expiration (`expires_at > NOW()` or `NULL`)
+     - Returns null if expired or not found
+  4. **Cache Population**: Stores result in Redis if found in database
+  5. **Analytics**: Records click with IP, user agent, and referrer
+  6. **Redirect**: Returns 307 redirect to original URL
+</Expandable>
+
+<Expandable title="Click Tracking">
+  Each redirect increments two metrics:
+  - **Click counter**: `urls.clicks` column incremented by 1
+  - **Click record**: New row in `clicks` table with:
+    - Short code
+    - IP address (from `X-Forwarded-For` or `X-Real-IP`)
+    - User agent
+    - Referrer URL
+    - Timestamp (automatic)
+  
+  Click tracking is best-effort and doesn't block the redirect if it fails.
+</Expandable>
+
+### Error Responses
+
+<Expandable title="404 Not Found">
+  Returns plain text `"Not found"` in these cases:
+  - Short code is reserved
+  - Short code doesn't exist in database
+  - Link has expired
+  - Short code exceeds 20 characters
+</Expandable>
+
+### Examples
+
+<CodeGroup>
+```bash Basic Redirect
+curl -L https://shrtnr.app/Xy9pQz1m
+# Redirects to original URL
+```
+
+```bash Custom Slug
+curl -L https://shrtnr.app/summer-sale
+# Redirects to campaign URL
+```
+
+```bash With Headers (Analytics)
+curl -L https://shrtnr.app/Xy9pQz1m \
+  -H "User-Agent: Mozilla/5.0" \
+  -H "Referer: https://example.com/source-page"
+# Click is tracked with user agent and referrer
+```
+
+```bash Check Without Following
+curl -I https://shrtnr.app/Xy9pQz1m
+# Returns 307 with Location header
+```
+</CodeGroup>
+
+### Success Response
+
+```http 307 Temporary Redirect
+HTTP/1.1 307 Temporary Redirect
+Location: https://example.com/original/long/url
+Content-Length: 0
+```
+
+### Error Response
+
+```http 404 Not Found
+HTTP/1.1 404 Not Found
+Content-Type: text/plain
+
+Not found
+```
+
+## Reserved Short Codes
+
+The following short codes cannot be used and will always return 404:
+
+- `api` - API routes
+- `shorten` - Shortening interface
+- `login` - Authentication
+- `register` - User registration
+- `dashboard` - User dashboard
+- `_next` - Next.js internal routes
+- `favicon.ico` - Browser favicon requests
+
+<Note>
+  The endpoint uses HTTP 307 (Temporary Redirect) instead of 301 (Permanent) to preserve the HTTP method and allow analytics tracking on each visit.
+</Note>
+
+<Warning>
+  Short codes are **case-sensitive**. `MyLink`, `mylink`, and `MYLINK` are three different short codes.
+</Warning>
+
+## Performance
+
+<Expandable title="Caching Strategy">
+  - **Redis Cache**: First-level cache with TTL matching link expiration
+  - **Cache Key Format**: `short:{shortCode}`
+  - **Cache Invalidation**: Automatic on TTL expiry, manual on update/delete
+  - **Fallback**: Database query if cache miss
+  - **Write-Through**: Database insert populates cache immediately
+  
+  This two-tier approach ensures sub-millisecond redirect times for popular links.
+</Expandable>

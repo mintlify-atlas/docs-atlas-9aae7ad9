@@ -1,0 +1,273 @@
+---
+title: 'Manage Links'
+description: 'List, update, and delete your short links'
+---
+
+## GET /api/links
+
+Retrieve all short links created by the authenticated user.
+
+### Authentication
+
+<ParamField header="Authorization" type="string" required>
+  Session-based authentication required. Endpoint returns 401 if not authenticated.
+</ParamField>
+
+### Response
+
+Returns an array of link objects sorted by creation date (newest first).
+
+<ResponseField name="id" type="number">
+  Unique identifier for the link.
+</ResponseField>
+
+<ResponseField name="short_code" type="string">
+  The short code used in the URL.
+</ResponseField>
+
+<ResponseField name="original_url" type="string">
+  The destination URL.
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  ISO 8601 timestamp of when the link was created.
+</ResponseField>
+
+<ResponseField name="expires_at" type="string | null">
+  ISO 8601 timestamp of when the link expires, or null if never expires.
+</ResponseField>
+
+<ResponseField name="custom_slug" type="boolean">
+  Whether this link uses a custom slug (true) or auto-generated code (false).
+</ResponseField>
+
+<ResponseField name="clicks" type="number">
+  Total number of times this link has been accessed.
+</ResponseField>
+
+<ResponseField name="user_id" type="string | null">
+  The user ID who created this link.
+</ResponseField>
+
+### Examples
+
+<CodeGroup>
+```bash Get All Links
+curl -X GET https://shrtnr.app/api/links \
+  -H "Cookie: session=your-session-token"
+```
+</CodeGroup>
+
+### Success Response
+
+```json 200 OK
+[
+  {
+    "id": 42,
+    "short_code": "summer-sale",
+    "original_url": "https://example.com/campaign/summer-sale",
+    "created_at": "2026-03-01T10:30:00.000Z",
+    "expires_at": "2026-03-31T10:30:00.000Z",
+    "custom_slug": true,
+    "clicks": 1337,
+    "user_id": "user_abc123"
+  },
+  {
+    "id": 41,
+    "short_code": "Xy9pQz1m",
+    "original_url": "https://example.com/article",
+    "created_at": "2026-02-28T15:45:00.000Z",
+    "expires_at": "2026-03-07T15:45:00.000Z",
+    "custom_slug": false,
+    "clicks": 42,
+    "user_id": "user_abc123"
+  }
+]
+```
+
+### Error Response
+
+```json 401 Unauthorized
+{
+  "error": "Unauthorized"
+}
+```
+
+---
+
+## PATCH /api/links/[id]
+
+Update an existing short link. Only the link owner can update their links.
+
+### Authentication
+
+<ParamField header="Authorization" type="string" required>
+  Session-based authentication required.
+</ParamField>
+
+### Path Parameters
+
+<ParamField path="id" type="number" required>
+  The unique identifier of the link to update. Must be a positive integer.
+</ParamField>
+
+### Request Body
+
+<ParamField body="shortCode" type="string">
+  New short code for the link.
+  
+  <Expandable title="Validation">
+    - Must match regex: `/^[a-zA-Z0-9_-]{1,20}$/`
+    - Must be unique (not used by another link)
+    - Updates `custom_slug` flag to `true`
+    - Clears Redis cache for old and new codes
+  </Expandable>
+</ParamField>
+
+<ParamField body="expiresAt" type="string | null">
+  New expiration date as ISO 8601 timestamp, or `null` to remove expiration.
+  
+  <Expandable title="Behavior">
+    - Pass ISO 8601 string (e.g., `"2026-12-31T23:59:59Z"`) to set expiration
+    - Pass `null` to remove expiration (link never expires)
+    - Omit field to leave expiration unchanged
+  </Expandable>
+</ParamField>
+
+<Note>
+  Both fields are optional. You can update either field independently or both together.
+</Note>
+
+### Response
+
+<ResponseField name="ok" type="boolean">
+  Returns `true` on successful update.
+</ResponseField>
+
+### Error Responses
+
+<Expandable title="Error Codes">
+  **400 Bad Request**
+  - `"Invalid id"` - ID is not a positive integer
+  - `"Invalid slug"` - Short code doesn't match validation rules
+  - `"Slug already in use"` - New short code is already taken by another link
+  
+  **401 Unauthorized**
+  - `"Unauthorized"` - Not authenticated
+  
+  **404 Not Found**
+  - `"Not found"` - Link doesn't exist or doesn't belong to the user
+  
+  **500 Internal Server Error**
+  - `"Something went wrong"` - Unexpected server error
+</Expandable>
+
+### Examples
+
+<CodeGroup>
+```bash Update Short Code
+curl -X PATCH https://shrtnr.app/api/links/42 \
+  -H "Content-Type: application/json" \
+  -H "Cookie: session=your-session-token" \
+  -d '{
+    "shortCode": "new-slug"
+  }'
+```
+
+```bash Update Expiration
+curl -X PATCH https://shrtnr.app/api/links/42 \
+  -H "Content-Type: application/json" \
+  -H "Cookie: session=your-session-token" \
+  -d '{
+    "expiresAt": "2026-12-31T23:59:59Z"
+  }'
+```
+
+```bash Remove Expiration
+curl -X PATCH https://shrtnr.app/api/links/42 \
+  -H "Content-Type: application/json" \
+  -H "Cookie: session=your-session-token" \
+  -d '{
+    "expiresAt": null
+  }'
+```
+
+```bash Update Both Fields
+curl -X PATCH https://shrtnr.app/api/links/42 \
+  -H "Content-Type: application/json" \
+  -H "Cookie: session=your-session-token" \
+  -d '{
+    "shortCode": "updated-slug",
+    "expiresAt": "2026-06-30T23:59:59Z"
+  }'
+```
+</CodeGroup>
+
+### Success Response
+
+```json 200 OK
+{
+  "ok": true
+}
+```
+
+---
+
+## DELETE /api/links/[id]
+
+Delete a short link. Only the link owner can delete their links.
+
+### Authentication
+
+<ParamField header="Authorization" type="string" required>
+  Session-based authentication required.
+</ParamField>
+
+### Path Parameters
+
+<ParamField path="id" type="number" required>
+  The unique identifier of the link to delete. Must be a positive integer.
+</ParamField>
+
+### Response
+
+<ResponseField name="ok" type="boolean">
+  Returns `true` on successful deletion.
+</ResponseField>
+
+### Error Responses
+
+<Expandable title="Error Codes">
+  **400 Bad Request**
+  - `"Invalid id"` - ID is not a positive integer
+  
+  **401 Unauthorized**
+  - `"Unauthorized"` - Not authenticated
+  
+  **404 Not Found**
+  - `"Not found"` - Link doesn't exist or doesn't belong to the user
+  
+  **500 Internal Server Error**
+  - `"Something went wrong"` - Unexpected server error
+</Expandable>
+
+### Examples
+
+<CodeGroup>
+```bash Delete Link
+curl -X DELETE https://shrtnr.app/api/links/42 \
+  -H "Cookie: session=your-session-token"
+```
+</CodeGroup>
+
+### Success Response
+
+```json 200 OK
+{
+  "ok": true
+}
+```
+
+<Warning>
+  Deletion is permanent and cannot be undone. The short code becomes available for reuse.
+</Warning>

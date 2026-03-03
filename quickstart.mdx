@@ -1,80 +1,316 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart
+description: Get started with shrtnr in minutes. Create your first short link and start tracking clicks.
 ---
 
-## Get started in three steps
+## Create Your First Short Link
 
-Get your documentation site running locally and make your first customization.
+Get up and running with shrtnr in under 5 minutes. This guide walks you through creating your first short link, both as a guest and as an authenticated user.
 
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
+<Steps>
+  <Step title="Visit the home page">
+    Navigate to your shrtnr instance homepage. You'll see a clean interface with a URL input field.
+  </Step>
+  
+  <Step title="Paste your long URL">
+    Enter any valid HTTP or HTTPS URL in the input field:
     
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
+    ```
+    https://example.com/very/long/path/to/your/content?with=parameters
+    ```
+  </Step>
+  
+  <Step title="Click Shorten">
+    Click the **Shorten** button. shrtnr generates an 8-character short code and automatically copies the short link to your clipboard.
     
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+    ```
+    https://yoursite.com/aB3xY7kL
+    ```
+  </Step>
+  
+  <Step title="Share your short link">
+    Paste the short link anywhere - social media, emails, SMS. Anyone who clicks it gets redirected to your original URL instantly.
+  </Step>
+</Steps>
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+Guest links expire in 7 days. Create an account to customize expiration, use custom slugs, and track analytics.
 </Note>
+
+## Create an Account (Optional but Recommended)
+
+Unlock the full power of shrtnr with a free account:
+
+<Steps>
+  <Step title="Navigate to registration">
+    Click **Sign up** in the navigation bar or visit `/register`.
+  </Step>
+  
+  <Step title="Fill in your details">
+    Provide your email, name, and a password (minimum 8 characters).
+    
+    ```typescript
+    // Registration requirements from app/api/auth/register/route.ts:22-23
+    if (!email || !password || password.length < 8) {
+      return NextResponse.json({ error: 'Invalid input' }, { status: 400 });
+    }
+    ```
+  </Step>
+  
+  <Step title="Sign in">
+    After registration, sign in with your credentials. shrtnr uses NextAuth.js with JWT sessions that last 30 days.
+  </Step>
+</Steps>
+
+## Create a Custom Short Link
+
+Once you're signed in, you can create branded short links:
+
+<Steps>
+  <Step title="Enter your URL">
+    Paste your long URL as before.
+  </Step>
+  
+  <Step title="Add a custom slug (optional)">
+    In the "Custom slug" field, enter a memorable slug:
+    
+    - Allowed: letters, numbers, hyphens (`-`), underscores (`_`)
+    - Length: 1-20 characters
+    - Example: `spring-sale`, `contact_us`, `promo2024`
+    
+    ```typescript
+    // Validation regex from app/lib/links.ts:9
+    const SLUG_REGEX = /^[a-zA-Z0-9_-]{1,20}$/;
+    ```
+  </Step>
+  
+  <Step title="Set expiration (optional)">
+    Choose how many days until the link expires (1-30 days, default 7).
+    
+    ```typescript
+    // From app/lib/links.ts:6-7
+    const DEFAULT_EXPIRY_DAYS = 7;
+    const MAX_EXPIRY_DAYS = 30;
+    ```
+  </Step>
+  
+  <Step title="Create your link">
+    Click **Shorten**. Your custom short link is created and copied to your clipboard:
+    
+    ```
+    https://yoursite.com/spring-sale
+    ```
+  </Step>
+</Steps>
+
+<Tip>
+Custom slugs must be unique. If someone already took `promo`, try `promo-2024` or `spring-promo`.
+</Tip>
+
+## View Your Dashboard
+
+Authenticated users get a powerful dashboard to manage all their links:
+
+<Steps>
+  <Step title="Navigate to the dashboard">
+    Click **Dashboard** in the navigation or visit `/dashboard`.
+  </Step>
+  
+  <Step title="See all your links">
+    The dashboard displays all your short links with:
+    
+    - Short code and full short URL
+    - Original destination URL
+    - Expiration date
+    - Click count (analytics)
+    - Edit and Delete actions
+  </Step>
+  
+  <Step title="Copy or share links">
+    Click the copy icon next to any link to copy it to your clipboard instantly.
+  </Step>
+</Steps>
+
+### Dashboard Features
+
+The dashboard provides a complete overview:
+
+```typescript
+// Link data structure from app/dashboard/page.tsx:36-45
+type LinkRow = {
+  id: number;
+  short_code: string;
+  original_url: string;
+  created_at: string;
+  expires_at: string | null;
+  custom_slug: boolean;
+  clicks: number;
+  user_id: string | null;
+};
+```
+
+**Desktop view**: Full data table with sortable columns
+
+**Mobile view**: Card-based layout optimized for touch
+
+## Track Your Link Performance
+
+Every short link automatically tracks clicks:
+
+1. **Click count**: See total clicks in your dashboard
+2. **Analytics data**: Each click records:
+   - IP address (first segment for privacy)
+   - User agent (browser/device)
+   - Referrer (where the click came from)
+   - Timestamp
+
+```typescript
+// From app/lib/links.ts:96-100
+const ip = headers?.get('x-forwarded-for')?.split(',')[0]?.trim()
+  ?? headers?.get('x-real-ip')?.trim()
+  ?? null;
+const userAgent = headers?.get('user-agent') ?? null;
+const referrer = headers?.get('referer') ?? headers?.get('referrer') ?? null;
+```
+
+<Info>
+Analytics are tracked automatically. No configuration needed. View click counts in your dashboard.
+</Info>
+
+## Edit or Delete Links
+
+Manage your links from the dashboard:
+
+### Edit a Link
+
+1. Click **Edit** next to the link you want to modify
+2. Update the custom slug or expiration date
+3. Click **Save**
+
+<Warning>
+Changing a slug makes the old link stop working immediately. Use with caution for widely-shared links.
+</Warning>
+
+### Delete a Link
+
+1. Click **Delete** next to the link
+2. Confirm the deletion
+3. The link is permanently removed and stops redirecting
+
+## Common Workflows
+
+### Quick Link for Social Media
+
+```
+1. Paste URL
+2. Click Shorten
+3. Share the auto-generated link (expires in 7 days)
+```
+
+### Campaign Link with Custom Slug
+
+```
+1. Sign in
+2. Paste campaign URL
+3. Add custom slug: summer-2024
+4. Set expiration: 30 days
+5. Share branded link
+6. Track clicks in dashboard
+```
+
+### Temporary Event Link
+
+```
+1. Sign in
+2. Paste event registration URL
+3. Set expiration: 3 days
+4. Share with attendees
+5. Link expires automatically after event
+```
+
+## API Integration (Optional)
+
+Developers can integrate shrtnr via the API:
+
+<CodeGroup>
+```bash curl
+curl -X POST https://yoursite.com/api/shorten \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/very/long/url",
+    "customSlug": "my-link",
+    "expiresInDays": 14
+  }'
+```
+
+```typescript TypeScript
+const response = await fetch('https://yoursite.com/api/shorten', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    url: 'https://example.com/very/long/url',
+    customSlug: 'my-link',
+    expiresInDays: 14
+  })
+});
+
+const data = await response.json();
+console.log(data.shortUrl); // https://yoursite.com/my-link
+```
+</CodeGroup>
+
+<Note>
+Custom slugs and custom expiration require authentication. See the [API Authentication](/api/authentication) guide for details.
+</Note>
+
+## Troubleshooting
+
+### "Invalid URL"
+
+Your URL must start with `http://` or `https://`:
+
+```typescript
+// From app/lib/links.ts:11-17
+function isValidUrl(s: string): boolean {
+  try {
+    const u = new URL(s);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+```
+
+**Fix**: Make sure your URL includes the protocol.
+
+### "Slug already in use"
+
+Someone else already created a link with that custom slug.
+
+**Fix**: Choose a different slug or add a number/date: `promo` → `promo-2024`.
+
+### "Sign in to use a custom slug"
+
+Custom slugs are only available to authenticated users.
+
+**Fix**: Create a free account or use the auto-generated 8-character code.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Custom Slugs" icon="tag" href="/features/custom-slugs">
+    Create memorable, branded short links
+  </Card>
+  
+  <Card title="Analytics" icon="chart-line" href="/features/analytics">
+    Track clicks and understand your audience
+  </Card>
+  
+  <Card title="Dashboard" icon="grid" href="/features/dashboard">
+    Manage all your links in one place
+  </Card>
+  
+  <Card title="API Reference" icon="code" href="/api/overview">
+    Integrate shrtnr into your applications
+  </Card>
+</CardGroup>

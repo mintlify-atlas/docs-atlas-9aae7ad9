@@ -1,0 +1,153 @@
+---
+title: 'Shorten URL'
+description: 'Create a short link from a long URL with optional custom slug and expiry'
+---
+
+## POST /api/shorten
+
+Create a new short link. Anonymous users can create random short codes, while authenticated users can use custom slugs.
+
+### Authentication
+
+<ParamField header="Authorization" type="string">
+  Optional for basic usage. Required for custom slugs. Use session-based authentication.
+</ParamField>
+
+### Request Body
+
+<ParamField body="url" type="string" required>
+  The original URL to shorten. Must be a valid HTTP or HTTPS URL.
+  
+  <Expandable title="Validation">
+    - Required field (cannot be empty or whitespace-only)
+    - Must be a valid URL with `http://` or `https://` protocol
+    - Trimmed before validation
+  </Expandable>
+</ParamField>
+
+<ParamField body="customSlug" type="string">
+  Custom short code for the URL. Only available to authenticated users.
+  
+  <Expandable title="Validation">
+    - Requires authentication (401 if not signed in)
+    - Must match regex: `/^[a-zA-Z0-9_-]{1,20}$/`
+    - Allowed characters: letters (a-z, A-Z), numbers (0-9), underscore (_), hyphen (-)
+    - Length: 1-20 characters
+    - Must be unique (not already in use)
+  </Expandable>
+</ParamField>
+
+<ParamField body="expiresInDays" type="number">
+  Number of days until the link expires.
+  
+  <Expandable title="Constraints">
+    - Default: 7 days
+    - Minimum: 1 day
+    - Maximum: 30 days
+    - Values outside range are clamped automatically
+    - Non-numeric values default to 7 days
+  </Expandable>
+</ParamField>
+
+### Response
+
+<ResponseField name="shortCode" type="string">
+  The generated or custom short code (8 characters if auto-generated).
+</ResponseField>
+
+<ResponseField name="shortUrl" type="string">
+  The complete short URL ready to share.
+</ResponseField>
+
+### Error Responses
+
+<ResponseField name="error" type="string">
+  Error message describing what went wrong.
+</ResponseField>
+
+<Expandable title="Error Codes">
+  **400 Bad Request**
+  - `"URL is required"` - Missing or empty URL
+  - `"Invalid URL"` - URL is not a valid HTTP/HTTPS URL
+  - `"Invalid slug: use letters, numbers, _ and - only (1–20 chars)"` - Custom slug doesn't match validation rules
+  - `"Slug already in use"` - Custom slug is already taken
+  
+  **401 Unauthorized**
+  - `"Sign in to use a custom slug"` - Attempted to use custom slug without authentication
+  
+  **500 Internal Server Error**
+  - `"Something went wrong"` - Unexpected server error
+</Expandable>
+
+## Examples
+
+<CodeGroup>
+```bash Basic Usage
+curl -X POST https://shrtnr.app/api/shorten \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/very/long/url/path"
+  }'
+```
+
+```bash Custom Slug
+curl -X POST https://shrtnr.app/api/shorten \
+  -H "Content-Type: application/json" \
+  -H "Cookie: session=your-session-token" \
+  -d '{
+    "url": "https://example.com/my-article",
+    "customSlug": "my-article"
+  }'
+```
+
+```bash With Expiry
+curl -X POST https://shrtnr.app/api/shorten \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/temporary-link",
+    "expiresInDays": 14
+  }'
+```
+
+```bash Full Options
+curl -X POST https://shrtnr.app/api/shorten \
+  -H "Content-Type: application/json" \
+  -H "Cookie: session=your-session-token" \
+  -d '{
+    "url": "https://example.com/campaign/summer-sale",
+    "customSlug": "summer-sale",
+    "expiresInDays": 30
+  }'
+```
+</CodeGroup>
+
+### Success Response
+
+```json 200 OK
+{
+  "shortCode": "Xy9pQz1m",
+  "shortUrl": "https://shrtnr.app/Xy9pQz1m"
+}
+```
+
+### Error Response
+
+```json 400 Bad Request
+{
+  "error": "Invalid URL"
+}
+```
+
+```json 401 Unauthorized
+{
+  "error": "Sign in to use a custom slug"
+}
+```
+
+<Note>
+  Auto-generated short codes use [nanoid](https://github.com/ai/nanoid) with 8 characters, providing URL-safe random strings.
+</Note>
+
+<Warning>
+  Custom slugs are case-sensitive. `MyLink` and `mylink` are treated as different slugs.
+</Warning>

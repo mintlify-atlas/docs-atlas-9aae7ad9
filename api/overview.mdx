@@ -1,0 +1,234 @@
+---
+title: 'API Overview'
+description: 'Learn how to interact with the shrtnr API to manage shortened links programmatically'
+---
+
+## Introduction
+
+The shrtnr API is a RESTful API built with Next.js App Router that allows you to create, manage, and track shortened URLs. The API uses JSON for request and response payloads and leverages NextAuth for session-based authentication.
+
+## Base URL
+
+All API endpoints are relative to your shrtnr instance:
+
+```
+https://your-domain.com/api
+```
+
+For local development:
+
+```
+http://localhost:3000/api
+```
+
+## API Endpoints
+
+<CardGroup cols={2}>
+  <Card title="Create Short Link" icon="link" href="#post-apishorten">
+    Generate a new shortened URL with optional custom slug
+  </Card>
+  <Card title="List Links" icon="list" href="#get-apilinks">
+    Retrieve all links created by the authenticated user
+  </Card>
+  <Card title="Update Link" icon="pen-to-square" href="#patch-apilinksid">
+    Modify an existing link's short code or expiration
+  </Card>
+  <Card title="Delete Link" icon="trash" href="#delete-apilinksid">
+    Permanently remove a shortened link
+  </Card>
+</CardGroup>
+
+## Endpoint Reference
+
+### POST /api/shorten
+
+Create a new shortened link. Anonymous users can create links with auto-generated codes, while authenticated users can use custom slugs.
+
+**Request Body:**
+
+```json
+{
+  "url": "https://example.com/very/long/url",
+  "customSlug": "my-link",
+  "expiresInDays": 14
+}
+```
+
+**Parameters:**
+
+- `url` (required): The original URL to shorten. Must be a valid HTTP/HTTPS URL.
+- `customSlug` (optional): Custom short code (1-20 chars: letters, numbers, `_`, `-`). Requires authentication.
+- `expiresInDays` (optional): Link expiration in days (1-30). Default: 7 days.
+
+**Response:**
+
+```json
+{
+  "shortCode": "my-link",
+  "shortUrl": "https://your-domain.com/my-link"
+}
+```
+
+<Note>
+Custom slugs require authentication. Anonymous users receive auto-generated 8-character codes.
+</Note>
+
+---
+
+### GET /api/links
+
+Retrieve all links created by the authenticated user, ordered by creation date (newest first).
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+[
+  {
+    "id": 123,
+    "short_code": "my-link",
+    "original_url": "https://example.com/very/long/url",
+    "created_at": "2026-03-01T10:30:00.000Z",
+    "expires_at": "2026-03-15T10:30:00.000Z",
+    "custom_slug": true,
+    "clicks": 42,
+    "user_id": "abc123xyz"
+  }
+]
+```
+
+**Response Fields:**
+
+- `id`: Unique numeric identifier
+- `short_code`: The short code used in the URL
+- `original_url`: The destination URL
+- `created_at`: ISO 8601 timestamp of creation
+- `expires_at`: ISO 8601 expiration timestamp (or `null` for no expiration)
+- `custom_slug`: Boolean indicating if this was a custom slug
+- `clicks`: Total number of times this link was accessed
+- `user_id`: ID of the user who created the link
+
+---
+
+### PATCH /api/links/[id]
+
+Update an existing link's short code or expiration date. Only the link owner can update their links.
+
+**Authentication:** Required
+
+**Request Body:**
+
+```json
+{
+  "shortCode": "new-slug",
+  "expiresAt": "2026-04-01T00:00:00.000Z"
+}
+```
+
+**Parameters:**
+
+- `shortCode` (optional): New short code (must follow slug rules: 1-20 chars, alphanumeric, `_`, `-`)
+- `expiresAt` (optional): New expiration date as ISO 8601 string, or `null` to remove expiration
+
+**Response:**
+
+```json
+{
+  "ok": true
+}
+```
+
+<Info>
+Changing the short code will invalidate the old URL and clear the Redis cache.
+</Info>
+
+---
+
+### DELETE /api/links/[id]
+
+Permanently delete a shortened link. Only the link owner can delete their links.
+
+**Authentication:** Required
+
+**Response:**
+
+```json
+{
+  "ok": true
+}
+```
+
+## Error Responses
+
+All endpoints return consistent error responses:
+
+```json
+{
+  "error": "Error message describing what went wrong"
+}
+```
+
+**Common HTTP Status Codes:**
+
+- `400 Bad Request`: Invalid input (malformed URL, invalid slug, etc.)
+- `401 Unauthorized`: Authentication required or session expired
+- `404 Not Found`: Link not found or you don't have permission
+- `500 Internal Server Error`: Server-side error occurred
+- `503 Service Unavailable`: Database not initialized
+
+**Example Error Responses:**
+
+<CodeGroup>
+
+```json Invalid URL
+{
+  "error": "Invalid URL"
+}
+```
+
+```json Slug Already Taken
+{
+  "error": "Slug already in use"
+}
+```
+
+```json Authentication Required
+{
+  "error": "Sign in to use a custom slug"
+}
+```
+
+```json Not Found
+{
+  "error": "Not found"
+}
+```
+
+</CodeGroup>
+
+## Rate Limiting
+
+<Note>
+Currently, shrtnr does not implement rate limiting at the API level. Consider implementing this based on your infrastructure needs (e.g., using Next.js middleware or a reverse proxy).
+</Note>
+
+## Data Persistence
+
+Shrtnr uses a dual-storage approach:
+
+- **PostgreSQL**: Persistent storage for all link data, user accounts, and analytics
+- **Redis**: High-speed cache for URL resolution and improved performance
+
+When links are created or updated, Redis cache entries are automatically managed with TTL matching the link expiration.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key" href="/api/authentication">
+    Learn how to authenticate API requests
+  </Card>
+  <Card title="Shorten Endpoint" icon="code" href="/api/endpoints/shorten">
+    Create short links via API
+  </Card>
+</CardGroup>

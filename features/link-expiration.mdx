@@ -1,0 +1,293 @@
+---
+title: Link Expiration
+description: Control when your short links expire with flexible expiration settings from 1 to 30 days.
+---
+
+## Overview
+
+All short links in shrtnr have an expiration date. This keeps the database clean, respects user privacy, and prevents dead links from accumulating. You can set expiration times from 1 to 30 days when creating or editing links.
+
+## Default Expiration
+
+All links have automatic expiration:
+
+- **Guest users**: 7 days (fixed, cannot be changed)
+- **Authenticated users**: 7 days (can be customized from 1-30 days)
+
+```typescript
+// From app/lib/links.ts:6-7
+const DEFAULT_EXPIRY_DAYS = 7;
+const MAX_EXPIRY_DAYS = 30;
+```
+
+<Note>
+The 30-day maximum ensures the database doesn't accumulate permanent links while giving users flexibility for medium-term campaigns.
+</Note>
+
+## How Expiration Works
+
+When a link is created:
+
+<Steps>
+  <Step title="Set expiration days">
+    Choose how many days (1-30) until the link expires, or accept the default 7 days.
+  </Step>
+  
+  <Step title="Calculate expiration date">
+    shrtnr calculates the exact expiration timestamp: current time + (days × 24 hours).
+  </Step>
+  
+  <Step title="Store in database">
+    The expiration timestamp is stored in the `expires_at` column.
+  </Step>
+  
+  <Step title="Set Redis TTL">
+    The cache entry is given a matching TTL (time to live) in seconds.
+  </Step>
+</Steps>
+
+```typescript
+// From app/lib/links.ts:39-40
+const days = clampExpiryDays(expiresInDays);
+const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+```
+
+## Setting Expiration on Creation
+
+### For Authenticated Users
+
+On the home page, signed-in users can set custom expiration:
+
+1. Paste your URL
+2. Find the **"Expires in (days, 1–30)"** field
+3. Enter a number between 1 and 30
+4. Click **Shorten**
+
+```typescript
+// From app/page.tsx:26,144-145
+const [expiresInDays, setExpiresInDays] = useState(DEFAULT_EXPIRY_DAYS);
+
+value={expiresInDays}
+onChange={(e) => setExpiresInDays(Math.min(MAX_EXPIRY_DAYS, Math.max(1, Number(e.target.value) || 7)))}
+```
+
+<Tip>
+The input automatically clamps values: entering 0 or negative numbers defaults to 7 days, while values over 30 are capped at 30 days.
+</Tip>
+
+### For Guest Users
+
+Guest users cannot customize expiration:
+
+- All guest links expire in exactly 7 days
+- No option to extend or shorten the expiration
+- Links cannot be managed after creation
+
+<Info>
+To get custom expiration times, see the [Authentication guide](/guides/authentication) to create an account or sign in.
+</Info>
+
+## Editing Expiration Dates
+
+Authenticated users can change expiration dates after creation:
+
+<Steps>
+  <Step title="Open your dashboard">
+    Navigate to your dashboard (see [Dashboard guide](/features/dashboard)) to see all your links.
+  </Step>
+  
+  <Step title="Click Edit on the link">
+    Find the link you want to modify and click the **Edit** button.
+  </Step>
+  
+  <Step title="Select new expiration date">
+    Click the expiration date picker and choose a new date (up to 30 days from today).
+  </Step>
+  
+  <Step title="Save changes">
+    Click **Save** to update the expiration date.
+  </Step>
+</Steps>
+
+```typescript
+// From app/dashboard/page.tsx:320-340
+<Label>Expires (optional, max 30 days from today)</Label>
+<Popover>
+  <PopoverTrigger asChild>
+    <Button variant="outline" className="w-full justify-start text-left font-normal">
+      {editExpires ? format(editExpires, 'PPP') : 'Pick a date'}
+    </Button>
+  </PopoverTrigger>
+  <PopoverContent className="w-auto p-0" align="start">
+    <Calendar
+      mode="single"
+      selected={editExpires ?? undefined}
+      onSelect={(d) => setEditExpires(d ?? null)}
+      disabled={(d) => d < minDate || d > maxDate}
+      initialFocus
+    />
+  </PopoverContent>
+</Popover>
+```
+
+### Expiration Date Constraints
+
+When editing expiration:
+
+- **Minimum date**: Today (cannot set past dates)
+- **Maximum date**: 30 days from today
+- **Null value**: You can remove expiration by clearing the date (sets to null)
+
+```typescript
+// From app/dashboard/page.tsx:121-123
+const minDate = new Date();
+const maxDate = new Date();
+maxDate.setDate(maxDate.getDate() + 30);
+```
+
+<Warning>
+Setting expiration to null (no date) may not be fully supported in the current implementation. The database expects an expiration timestamp.
+</Warning>
+
+## Validation & Clamping
+
+shrtnr automatically validates and corrects invalid expiration values:
+
+```typescript
+// From app/lib/links.ts:20-23
+function clampExpiryDays(days: number): number {
+  if (Number.isNaN(days) || days < 1) return DEFAULT_EXPIRY_DAYS;
+  return Math.min(MAX_EXPIRY_DAYS, Math.max(1, Math.floor(days)));
+}
+```
+
+| Input | Result | Reason |
+|-------|--------|--------|
+| `0` | 7 days | Below minimum, use default |
+| `-5` | 7 days | Below minimum, use default |
+| `15` | 15 days | Valid, use as-is |
+| `45` | 30 days | Above maximum, clamp to max |
+| `7.8` | 7 days | Decimal floored to 7 |
+| `NaN` | 7 days | Invalid number, use default |
+
+## What Happens When Links Expire
+
+When someone tries to access an expired link:
+
+1. **Redis cache** may have already evicted the entry (TTL expired)
+2. **Database query** checks if `expires_at` is in the past:
+   ```sql
+   WHERE short_code = ? AND (expires_at IS NULL OR expires_at > NOW())
+   ```
+3. **404 response**: If expired, return "Not found" without redirecting
+4. **No click tracking**: Expired links don't record analytics
+
+```typescript
+// From app/lib/links.ts:74-78
+const result = await db`
+  SELECT original_url FROM urls
+  WHERE short_code = ${shortCode}
+    AND (expires_at IS NULL OR expires_at > NOW())
+  LIMIT 1
+`;
+```
+
+<Info>
+Expired links return a standard 404 error page, not a custom "link expired" message.
+</Info>
+
+## Redis Cache TTL
+
+The Redis cache respects link expiration:
+
+```typescript
+// From app/lib/links.ts:60-61
+const ttlSeconds = Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
+await redis.set(`${REDIS_PREFIX}${shortCode}`, trimmed, { ex: ttlSeconds });
+```
+
+- **TTL calculation**: Expiration time minus current time, in seconds
+- **Minimum TTL**: 1 second (prevents immediate expiration)
+- **Auto-eviction**: Redis automatically removes expired entries
+
+<Tip>
+Redis TTL ensures expired links are removed from cache even if database cleanup hasn't run yet.
+</Tip>
+
+## Viewing Expiration in Dashboard
+
+Your dashboard shows expiration dates for all links:
+
+### Desktop Table View
+
+The "Expires" column displays formatted dates:
+
+```typescript
+// From app/dashboard/page.tsx:216-220
+<TableCell className="text-muted-foreground">
+  {link.expires_at
+    ? format(new Date(link.expires_at), 'MMM d, yyyy')
+    : '—'}
+</TableCell>
+```
+
+Example: `Mar 15, 2026`
+
+### Mobile Card View
+
+Expiration appears in the link details:
+
+```typescript
+// From app/dashboard/page.tsx:275
+<span>{link.expires_at ? format(new Date(link.expires_at), 'MMM d, yyyy') : 'No expiry'}</span>
+```
+
+<Note>
+Links without expiration show "—" (desktop) or "No expiry" (mobile), but this may not occur in practice since all links have expiration dates.
+</Note>
+
+## Best Practices
+
+<Card title="Expiration Strategy" icon="calendar">
+  **Short-term campaigns (1-7 days)**
+  - Social media posts
+  - Flash sales
+  - Event registrations
+  
+  **Medium-term campaigns (7-14 days)**
+  - Newsletter links
+  - Weekly promotions
+  - Temporary landing pages
+  
+  **Long-term links (14-30 days)**
+  - Monthly campaigns
+  - Seasonal promotions
+  - Extended beta programs
+  
+  **Tip**: Set expiration slightly longer than needed to avoid links expiring while campaigns are active.
+</Card>
+
+## Common Questions
+
+### Can I extend a link that's about to expire?
+
+Yes! Edit the link in your dashboard and set a new expiration date (up to 30 days from today).
+
+### What if I need a link for longer than 30 days?
+
+You can edit the link before it expires to extend it another 30 days. However, this requires manual intervention.
+
+### Do expired links get deleted?
+
+Expired links remain in the database but won't redirect. Future cleanup jobs may remove old expired links.
+
+### Can I remove expiration entirely?
+
+The current implementation expects all links to have expiration dates. Removing expiration may not work as expected.
+
+## Related Features
+
+- [URL Shortening](/features/url-shortening) - Create short links with automatic expiration
+- [Dashboard](/features/dashboard) - View and edit link expiration dates
+- [Custom Slugs](/features/custom-slugs) - Create memorable links with custom expiration
+- [Analytics](/features/analytics) - Track link performance before expiration

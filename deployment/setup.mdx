@@ -1,0 +1,261 @@
+---
+title: 'Deployment Setup'
+description: 'Deploy your shrtnr application to production with Next.js, Neon PostgreSQL, and Upstash Redis'
+---
+
+## Overview
+
+shrtnr is built with Next.js 16 and requires a PostgreSQL database (Neon) and Redis cache (Upstash) for optimal performance. This guide walks you through the complete deployment process.
+
+## Prerequisites
+
+Before deploying, ensure you have:
+
+- Node.js 20+ installed
+- A [Neon](https://neon.tech) account for PostgreSQL
+- An [Upstash](https://upstash.com) account for Redis
+- A deployment platform (Vercel, Railway, or similar)
+
+## Tech Stack
+
+<CardGroup cols={2}>
+  <Card title="Next.js 16.1.6" icon="react">
+    Modern React framework with App Router
+  </Card>
+  <Card title="Neon PostgreSQL" icon="database">
+    Serverless PostgreSQL with auto-scaling
+  </Card>
+  <Card title="Upstash Redis" icon="bolt">
+    Serverless Redis for caching and rate limiting
+  </Card>
+  <Card title="NextAuth v5" icon="lock">
+    Authentication with credentials provider
+  </Card>
+</CardGroup>
+
+## Dependencies
+
+The application uses the following core dependencies:
+
+```json package.json
+{
+  "dependencies": {
+    "@neondatabase/serverless": "^0.10.0",
+    "@upstash/redis": "^1.36.2",
+    "next": "16.1.6",
+    "next-auth": "^5.0.0-beta.30",
+    "react": "19.2.3",
+    "nanoid": "^5.1.6",
+    "bcryptjs": "^3.0.3",
+    "date-fns": "^4.1.0",
+    "lucide-react": "^0.575.0",
+    "motion": "^12.34.1"
+  }
+}
+```
+
+## Deployment Steps
+
+<Steps>
+  <Step title="Clone and Install">
+    Clone the repository and install dependencies:
+    
+    ```bash
+    git clone <your-repo-url>
+    cd shrtnr
+    npm install
+    ```
+  </Step>
+
+  <Step title="Set Up Neon PostgreSQL">
+    1. Create a new project at [neon.tech](https://neon.tech)
+    2. Copy your connection string from the dashboard
+    3. The connection string format: `postgresql://user:password@host/database?sslmode=require`
+    
+    <Note>
+      Neon provides a pooled connection string - use this for serverless environments
+    </Note>
+  </Step>
+
+  <Step title="Set Up Upstash Redis">
+    1. Create a new Redis database at [upstash.com](https://upstash.com)
+    2. Copy the REST URL and REST Token from the dashboard
+    3. Upstash Redis uses HTTP-based requests, perfect for serverless
+  </Step>
+
+  <Step title="Configure Environment Variables">
+    Create a `.env.local` file with your credentials:
+    
+    ```bash .env.local
+    # Database
+    POSTGRES_URL="postgresql://user:password@host/database?sslmode=require"
+    
+    # Redis
+    UPSTASH_REDIS_REST_URL="https://your-redis.upstash.io"
+    UPSTASH_REDIS_REST_TOKEN="your-redis-token"
+    
+    # Authentication
+    AUTH_SECRET="your-secure-random-string"
+    NEXTAUTH_URL="http://localhost:3000"
+    ```
+    
+    <Warning>
+      Generate `AUTH_SECRET` using: `openssl rand -base64 32`
+    </Warning>
+    
+    See [Environment Variables](/deployment/environment-variables) for complete reference.
+  </Step>
+
+  <Step title="Initialize Database">
+    Run the database initialization script:
+    
+    ```bash
+    npm run db:init
+    ```
+    
+    This creates all required tables and indexes. See [Database Setup](/deployment/database) for schema details.
+  </Step>
+
+  <Step title="Test Locally">
+    Run the development server:
+    
+    ```bash
+    npm run dev
+    ```
+    
+    Visit `http://localhost:3000` to verify everything works.
+  </Step>
+
+  <Step title="Deploy to Production">
+    <Tabs>
+      <Tab title="Vercel">
+        ```bash
+        # Install Vercel CLI
+        npm i -g vercel
+        
+        # Deploy
+        vercel
+        
+        # Add environment variables in Vercel dashboard
+        # Then deploy to production
+        vercel --prod
+        ```
+        
+        <Note>
+          Vercel automatically detects Next.js and configures build settings
+        </Note>
+      </Tab>
+      
+      <Tab title="Railway">
+        ```bash
+        # Install Railway CLI
+        npm i -g @railway/cli
+        
+        # Login and deploy
+        railway login
+        railway init
+        railway up
+        
+        # Set environment variables
+        railway variables set POSTGRES_URL=...
+        railway variables set UPSTASH_REDIS_REST_URL=...
+        railway variables set UPSTASH_REDIS_REST_TOKEN=...
+        railway variables set AUTH_SECRET=...
+        ```
+      </Tab>
+      
+      <Tab title="Docker">
+        ```dockerfile Dockerfile
+        FROM node:20-alpine
+        
+        WORKDIR /app
+        
+        COPY package*.json ./
+        RUN npm ci --only=production
+        
+        COPY . .
+        RUN npm run build
+        
+        EXPOSE 3000
+        
+        CMD ["npm", "start"]
+        ```
+        
+        ```bash
+        docker build -t shrtnr .
+        docker run -p 3000:3000 --env-file .env.local shrtnr
+        ```
+      </Tab>
+    </Tabs>
+  </Step>
+
+  <Step title="Run Post-Deployment Checks">
+    Verify your deployment:
+    
+    - [ ] Homepage loads correctly
+    - [ ] Can create a short link
+    - [ ] Short links redirect properly
+    - [ ] User registration works
+    - [ ] Login authentication functions
+    - [ ] Analytics are being tracked
+  </Step>
+</Steps>
+
+## Production Checklist
+
+<AccordionGroup>
+  <Accordion title="Security">
+    - [ ] `AUTH_SECRET` is a strong random string (32+ characters)
+    - [ ] Environment variables are not committed to git
+    - [ ] HTTPS is enabled on your domain
+    - [ ] Database connections use SSL
+    - [ ] Rate limiting is configured in Redis
+  </Accordion>
+  
+  <Accordion title="Performance">
+    - [ ] Redis caching is active for link lookups
+    - [ ] Database indexes are created (handled by migration)
+    - [ ] Next.js is running in production mode
+    - [ ] CDN is configured for static assets
+  </Accordion>
+  
+  <Accordion title="Monitoring">
+    - [ ] Error tracking is configured (e.g., Sentry)
+    - [ ] Uptime monitoring is active
+    - [ ] Database connection pooling is enabled
+    - [ ] Log aggregation is set up
+  </Accordion>
+</AccordionGroup>
+
+## Troubleshooting
+
+<Accordion title="Database connection fails">
+  1. Verify `POSTGRES_URL` is correct
+  2. Check if Neon project is active
+  3. Ensure SSL mode is included: `?sslmode=require`
+  4. Test connection with: `npm run test:db`
+</Accordion>
+
+<Accordion title="Redis connection errors">
+  1. Verify `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`
+  2. Check Upstash dashboard for database status
+  3. Ensure REST API is enabled (not just regular Redis protocol)
+</Accordion>
+
+<Accordion title="NextAuth authentication issues">
+  1. Verify `AUTH_SECRET` is set
+  2. Set `NEXTAUTH_URL` to your production domain
+  3. Check that `trustHost: true` is enabled in production
+  4. Ensure users table exists in database
+</Accordion>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Environment Variables" icon="key" href="/deployment/environment-variables">
+    Complete reference for all configuration options
+  </Card>
+  <Card title="Database Schema" icon="database" href="/deployment/database">
+    Understand the database structure and migrations
+  </Card>
+</CardGroup>

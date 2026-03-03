@@ -1,0 +1,580 @@
+---
+title: 'Database Setup'
+description: 'PostgreSQL schema, migrations, and Redis caching strategy for shrtnr'
+---
+
+## Overview
+
+shrtnr uses **Neon PostgreSQL** for persistent data storage and **Upstash Redis** for high-performance caching. This guide covers the database schema, initialization, and caching strategy.
+
+## Database Architecture
+
+<CardGroup cols={2}>
+  <Card title="Neon PostgreSQL" icon="database">
+    **Primary Database**
+    - Stores URLs, users, and analytics
+    - Serverless with auto-scaling
+    - Connection pooling built-in
+  </Card>
+  <Card title="Upstash Redis" icon="bolt">
+    **Cache Layer**
+    - Caches frequently accessed short URLs
+    - Rate limiting for API endpoints
+    - Session management
+  </Card>
+</CardGroup>
+
+## Database Schema
+
+The schema is defined in `/app/db/migrations/001_initial.sql`:
+
+### URLs Table
+
+Stores all shortened URLs and their metadata:
+
+```sql
+CREATE TABLE IF NOT EXISTS urls (
+  id SERIAL PRIMARY KEY,
+  short_code VARCHAR(10) UNIQUE NOT NULL,
+  original_url TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW(),
+  expires_at TIMESTAMP,
+  custom_slug BOOLEAN DEFAULT FALSE,
+  clicks INTEGER DEFAULT 0,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_short_code ON urls(short_code);
+CREATE INDEX IF NOT EXISTS idx_urls_user_id ON urls(user_id);
+CREATE INDEX IF NOT EXISTS idx_urls_expires_at ON urls(expires_at);
+```
+
+<ParamField path="id" type="SERIAL">
+  Auto-incrementing primary key
+</ParamField>
+
+<ParamField path="short_code" type="VARCHAR(10)" required>
+  Unique identifier for the short URL (e.g., `abc123`)
+  
+  - Generated using `nanoid` library
+  - 10 character maximum
+  - Indexed for fast lookups
+</ParamField>
+
+<ParamField path="original_url" type="TEXT" required>
+  The full destination URL that the short code redirects to
+</ParamField>
+
+<ParamField path="created_at" type="TIMESTAMP" default="NOW()">
+  When the short URL was created
+</ParamField>
+
+<ParamField path="expires_at" type="TIMESTAMP">
+  Optional expiration date - URLs expire and stop working after this time
+  
+  <Note>
+    Indexed for efficient cleanup of expired URLs
+  </Note>
+</ParamField>
+
+<ParamField path="custom_slug" type="BOOLEAN" default="false">
+  Whether the user provided a custom short code (vs randomly generated)
+</ParamField>
+
+<ParamField path="clicks" type="INTEGER" default="0">
+  Total number of times this URL has been accessed
+  
+  <Warning>
+    This is a denormalized counter for quick access. Detailed click data is in the `clicks` table.
+  </Warning>
+</ParamField>
+
+<ParamField path="user_id" type="TEXT">
+  Foreign key to `users.id` - owner of this short URL
+  
+  - NULL for anonymous/guest links
+  - SET NULL on user deletion (preserves links)
+</ParamField>
+
+### Clicks Table
+
+Detailed analytics for each click on a short URL:
+
+```sql
+CREATE TABLE IF NOT EXISTS clicks (
+  id SERIAL PRIMARY KEY,
+  short_code VARCHAR(10) NOT NULL,
+  clicked_at TIMESTAMP DEFAULT NOW(),
+  ip_address VARCHAR(45),
+  user_agent TEXT,
+  referrer TEXT,
+  country VARCHAR(2),
+  device_type VARCHAR(20)
+);
+
+CREATE INDEX IF NOT EXISTS idx_clicks_short_code ON clicks(short_code);
+```
+
+<ParamField path="short_code" type="VARCHAR(10)" required>
+  Reference to the shortened URL that was clicked
+  
+  <Note>
+    Not a foreign key to allow analytics retention even if URL is deleted
+  </Note>
+</ParamField>
+
+<ParamField path="clicked_at" type="TIMESTAMP" default="NOW()">
+  Exact timestamp of the click
+</ParamField>
+
+<ParamField path="ip_address" type="VARCHAR(45)">
+  Visitor's IP address (IPv4 or IPv6)
+  
+  - IPv4: max 15 characters (`255.255.255.255`)
+  - IPv6: max 45 characters
+</ParamField>
+
+<ParamField path="user_agent" type="TEXT">
+  Browser/client user agent string for device detection
+</ParamField>
+
+<ParamField path="referrer" type="TEXT">
+  HTTP Referer header - where the visitor came from
+</ParamField>
+
+<ParamField path="country" type="VARCHAR(2)">
+  ISO 3166-1 alpha-2 country code (e.g., `US`, `GB`, `JP`)
+</ParamField>
+
+<ParamField path="device_type" type="VARCHAR(20)">
+  Detected device category: `desktop`, `mobile`, `tablet`, `bot`
+</ParamField>
+
+### Users Table
+
+Authentication and user management for NextAuth:
+
+```sql
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT,
+  password_hash TEXT,
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+```
+
+<ParamField path="id" type="TEXT" required>
+  Unique user identifier (UUID or similar)
+</ParamField>
+
+<ParamField path="email" type="TEXT" required>
+  User's email address - must be unique
+  
+  <Warning>
+    Stored in lowercase for case-insensitive matching
+  </Warning>
+</ParamField>
+
+<ParamField path="name" type="TEXT">
+  User's display name (optional)
+</ParamField>
+
+<ParamField path="password_hash" type="TEXT">
+  Hashed password using `bcryptjs`
+  
+  <Note>
+    Never stores plaintext passwords - only bcrypt hashes
+  </Note>
+</ParamField>
+
+<ParamField path="created_at" type="TIMESTAMP" default="NOW()">
+  Account creation timestamp
+</ParamField>
+
+<ParamField path="updated_at" type="TIMESTAMP" default="NOW()">
+  Last profile update timestamp
+</ParamField>
+
+## Database Initialization
+
+### Setup Script
+
+The database is initialized using the migration system:
+
+```typescript app/db/init.ts
+import * as fs from 'fs';
+import * as path from 'path';
+import { neon } from '@neondatabase/serverless';
+
+export async function initDatabase() {
+  const connectionString = process.env.POSTGRES_URL;
+  if (!connectionString) {
+    throw new Error('POSTGRES_URL is not set');
+  }
+
+  const sql = neon(connectionString);
+  const migrationsDir = path.join(process.cwd(), 'app/db/migrations');
+
+  // Read and execute all .sql files in migrations directory
+  const files = fs.readdirSync(migrationsDir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
+  
+  for (const file of files) {
+    const content = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+    const statements = content
+      .split(';')
+      .map((s) => s.trim().replace(/^--[^\n]*\n/gm, '').trim())
+      .filter((s) => s.length > 0);
+    
+    for (const stmt of statements) {
+      if (stmt) await sql(stmt + ';');
+    }
+  }
+
+  console.log('✅ Database initialized successfully');
+}
+```
+
+### Running Migrations
+
+<Steps>
+  <Step title="Set Environment Variable">
+    Ensure `POSTGRES_URL` is configured:
+    
+    ```bash
+    export POSTGRES_URL="postgresql://user:pass@host/db?sslmode=require"
+    ```
+  </Step>
+  
+  <Step title="Run Initialization Script">
+    ```bash
+    npm run db:init
+    ```
+    
+    This executes `npx tsx scripts/init-db.ts` which:
+    1. Connects to Neon PostgreSQL
+    2. Reads all `.sql` files from `app/db/migrations/`
+    3. Executes them in alphabetical order
+    4. Creates tables and indexes
+  </Step>
+  
+  <Step title="Verify Success">
+    You should see:
+    ```
+    ✅ Database initialized successfully
+    ```
+    
+    <Note>
+      The script is idempotent - it uses `CREATE TABLE IF NOT EXISTS` so you can run it multiple times safely
+    </Note>
+  </Step>
+</Steps>
+
+### Manual Verification
+
+Connect to your Neon database to verify tables:
+
+```sql
+-- List all tables
+SELECT table_name FROM information_schema.tables 
+WHERE table_schema = 'public';
+
+-- Check urls table structure
+\d urls;
+
+-- Check indexes
+SELECT indexname, indexdef FROM pg_indexes 
+WHERE tablename IN ('urls', 'clicks', 'users');
+```
+
+## Redis Caching Strategy
+
+### Connection Setup
+
+```typescript app/lib/db.ts
+import { Redis } from '@upstash/redis';
+
+export const redis = new Redis({
+  url: process.env.UPSTASH_REDIS_REST_URL!,
+  token: process.env.UPSTASH_REDIS_REST_TOKEN!,
+});
+```
+
+### Caching Pattern
+
+shrtnr uses Redis to cache short URL lookups:
+
+<Steps>
+  <Step title="Check Cache First">
+    When a user visits a short URL (e.g., `/abc123`):
+    
+    ```typescript
+    // Try to get from Redis cache
+    const cached = await redis.get(`url:abc123`);
+    if (cached) {
+      return redirect(cached.original_url);
+    }
+    ```
+  </Step>
+  
+  <Step title="Database Fallback">
+    If not in cache, query PostgreSQL:
+    
+    ```typescript
+    const result = await db`
+      SELECT original_url FROM urls 
+      WHERE short_code = 'abc123' 
+      LIMIT 1
+    `;
+    const url = result.rows[0];
+    ```
+  </Step>
+  
+  <Step title="Update Cache">
+    Store the result in Redis for future requests:
+    
+    ```typescript
+    // Cache for 1 hour (3600 seconds)
+    await redis.set(`url:abc123`, url, { ex: 3600 });
+    ```
+  </Step>
+</Steps>
+
+### Cache Invalidation
+
+Invalidate cache when URLs are updated or deleted:
+
+```typescript
+// Delete a short URL
+await db`DELETE FROM urls WHERE short_code = ${code}`;
+
+// Invalidate cache
+await redis.del(`url:${code}`);
+```
+
+<Warning>
+  Always invalidate cache after database mutations to prevent stale data
+</Warning>
+
+### Rate Limiting
+
+Use Redis for API rate limiting:
+
+```typescript
+// Rate limit: 10 requests per minute per IP
+const key = `ratelimit:${ip}`;
+const count = await redis.incr(key);
+
+if (count === 1) {
+  // First request - set expiry
+  await redis.expire(key, 60);
+}
+
+if (count > 10) {
+  return new Response('Rate limit exceeded', { status: 429 });
+}
+```
+
+## Indexes and Performance
+
+The schema includes strategic indexes for fast queries:
+
+<CardGroup cols={2}>
+  <Card title="Short Code Lookup" icon="magnifying-glass">
+    ```sql
+    idx_short_code ON urls(short_code)
+    ```
+    
+    **Purpose:** Lightning-fast URL resolution
+    
+    **Query:** `SELECT * FROM urls WHERE short_code = 'abc123'`
+  </Card>
+  
+  <Card title="User URLs" icon="user">
+    ```sql
+    idx_urls_user_id ON urls(user_id)
+    ```
+    
+    **Purpose:** List all URLs created by a user
+    
+    **Query:** `SELECT * FROM urls WHERE user_id = 'user123'`
+  </Card>
+  
+  <Card title="Expiration Cleanup" icon="clock">
+    ```sql
+    idx_urls_expires_at ON urls(expires_at)
+    ```
+    
+    **Purpose:** Efficient deletion of expired URLs
+    
+    **Query:** `DELETE FROM urls WHERE expires_at < NOW()`
+  </Card>
+  
+  <Card title="Click Analytics" icon="chart-line">
+    ```sql
+    idx_clicks_short_code ON clicks(short_code)
+    ```
+    
+    **Purpose:** Aggregate analytics per URL
+    
+    **Query:** `SELECT COUNT(*) FROM clicks WHERE short_code = 'abc123'`
+  </Card>
+</CardGroup>
+
+## Backup and Maintenance
+
+### Automated Backups (Neon)
+
+Neon provides automatic backups:
+
+- **Point-in-time recovery:** Restore to any point in the last 7 days (free tier) or 30 days (paid)
+- **Branch-based backups:** Create a database branch for testing
+
+<Note>
+  Access backups in Neon Console → Project → Branches → Create branch
+</Note>
+
+### Manual Backup
+
+```bash
+# Export database to SQL file
+pg_dump $POSTGRES_URL > backup.sql
+
+# Restore from backup
+psql $POSTGRES_URL < backup.sql
+```
+
+### Cleanup Expired URLs
+
+Create a scheduled job to remove expired URLs:
+
+```typescript
+// Run daily via cron or scheduled task
+import { db } from '@/app/lib/db';
+
+async function cleanupExpiredUrls() {
+  const result = await db`
+    DELETE FROM urls 
+    WHERE expires_at IS NOT NULL 
+      AND expires_at < NOW()
+    RETURNING short_code
+  `;
+  
+  console.log(`Deleted ${result.rows.length} expired URLs`);
+  
+  // Invalidate cache for deleted URLs
+  for (const row of result.rows) {
+    await redis.del(`url:${row.short_code}`);
+  }
+}
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Migration fails with SSL error">
+    **Error:** `SSL SYSCALL error: EOF detected`
+    
+    **Solution:**
+    1. Verify `POSTGRES_URL` includes `?sslmode=require`
+    2. Check Neon project is active (not suspended)
+    3. Use the pooled connection string for serverless environments
+  </Accordion>
+  
+  <Accordion title="Duplicate key error on short_code">
+    **Error:** `duplicate key value violates unique constraint "urls_short_code_key"`
+    
+    **Solution:**
+    This is rare with `nanoid` but can happen:
+    1. Implement retry logic when generating short codes
+    2. Increase short code length in `nanoid()` call
+    3. Check for malicious attempts to guess codes
+  </Accordion>
+  
+  <Accordion title="Slow query performance">
+    **Symptoms:** URL lookups taking >100ms
+    
+    **Solutions:**
+    1. Verify indexes exist: `\d urls` in psql
+    2. Check Redis cache hit rate
+    3. Enable connection pooling (already enabled in Neon)
+    4. Monitor with Neon's query insights dashboard
+  </Accordion>
+  
+  <Accordion title="Redis cache misses">
+    **Symptoms:** High database load despite caching
+    
+    **Solutions:**
+    1. Verify `UPSTASH_REDIS_REST_URL` and token are correct
+    2. Check Upstash dashboard for connection errors
+    3. Increase cache TTL (currently 3600s / 1 hour)
+    4. Monitor cache hit/miss ratio in application logs
+  </Accordion>
+</AccordionGroup>
+
+## Query Examples
+
+<CodeGroup>
+```sql Get URL by short code
+SELECT original_url, expires_at 
+FROM urls 
+WHERE short_code = 'abc123' 
+  AND (expires_at IS NULL OR expires_at > NOW())
+LIMIT 1;
+```
+
+```sql Track click analytics
+INSERT INTO clicks (
+  short_code, ip_address, user_agent, 
+  referrer, country, device_type
+) VALUES (
+  'abc123', '203.0.113.42', 'Mozilla/5.0...', 
+  'https://google.com', 'US', 'desktop'
+);
+
+-- Increment click counter
+UPDATE urls 
+SET clicks = clicks + 1 
+WHERE short_code = 'abc123';
+```
+
+```sql Get user's URLs with analytics
+SELECT 
+  u.short_code,
+  u.original_url,
+  u.created_at,
+  u.clicks,
+  COUNT(c.id) as total_clicks
+FROM urls u
+LEFT JOIN clicks c ON u.short_code = c.short_code
+WHERE u.user_id = 'user123'
+GROUP BY u.id
+ORDER BY u.created_at DESC;
+```
+
+```sql Analytics by country
+SELECT 
+  country,
+  COUNT(*) as clicks
+FROM clicks
+WHERE short_code = 'abc123'
+  AND country IS NOT NULL
+GROUP BY country
+ORDER BY clicks DESC
+LIMIT 10;
+```
+</CodeGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Environment Variables" icon="key" href="/deployment/environment-variables">
+    Configure database connection strings
+  </Card>
+  <Card title="Deployment Guide" icon="rocket" href="/deployment/setup">
+    Deploy your application with the database
+  </Card>
+</CardGroup>
